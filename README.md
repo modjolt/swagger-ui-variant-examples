@@ -5,8 +5,6 @@
 
 **Official ModJolt mod.** Not endorsed by the Swagger UI project or SmartBear.
 
-**Runs on macOS.** Not tried on Linux yet.
-
 ![The original Swagger UI shows one example for a payment. With the mod, an Examples menu switches the request between Card, BankTransfer and GiftCard, and the response between Receipt and ConfirmationNeeded](images/variant-examples.gif)
 
 **Try it now, nothing to install:** download [`swagger-ui-edition.html`](https://github.com/modjolt/swagger-ui-variant-examples/releases/latest/download/swagger-ui-edition.html) (4 MB) and open it in your browser. Switch between the original and the changed Swagger UI, and open your own OpenAPI file in it. Your file stays on your computer.
@@ -18,6 +16,8 @@ It answers [Multiple responses using oneOf attribute do not appear in UI](https:
 **Asked for in** [swagger-ui #3803](https://github.com/swagger-api/swagger-ui/issues/3803) ([our answer](https://github.com/swagger-api/swagger-ui/issues/3803#issuecomment-7801113221)), [swagger-ui #10765](https://github.com/swagger-api/swagger-ui/issues/10765).
 
 ## Install
+
+**Runs on macOS.** Not tried on Linux yet.
 
 **1.** Once, in Claude Code:
 
