@@ -1,0 +1,135 @@
+{
+  "apexMod": 2,
+  "minEngine": "0.1.0",
+  "madeWith": "0.4.0-rc.6",
+  "id": "variant-examples",
+  "title": "I want Swagger UI to show an example for every oneOf and anyOf variant, in…",
+  "author": "ModJolt",
+  "app": "swagger-api/swagger-ui",
+  "upstream": "https://github.com/swagger-api/swagger-ui",
+  "base": {
+    "ref": "v5.36.0",
+    "sha": "d157bfe091710f3a21d4c3be55985293d84b6e57"
+  },
+  "requires": [],
+  "checks": [
+    {
+      "name": "responses",
+      "run": "node \"$MODJOLT_CHECKS/variants.mjs\" responses",
+      "timeout": 240
+    },
+    {
+      "name": "requests",
+      "run": "node \"$MODJOLT_CHECKS/variants.mjs\" requests",
+      "timeout": 240
+    },
+    {
+      "name": "nested",
+      "run": "node \"$MODJOLT_CHECKS/variants.mjs\" nested",
+      "timeout": 240
+    },
+    {
+      "name": "discriminator",
+      "run": "node \"$MODJOLT_CHECKS/variants.mjs\" discriminator",
+      "timeout": 240
+    },
+    {
+      "name": "stock-unchanged",
+      "run": "node \"$MODJOLT_CHECKS/variants.mjs\" unchanged",
+      "timeout": 240
+    }
+  ],
+  "files": [
+    "src/core/components/response.jsx",
+    "src/core/plugins/oas3/components/request-body.jsx",
+    "src/core/utils/variant-examples.js",
+    "test/unit/core/utils/variant-examples.js"
+  ],
+  "guards": [
+    "stock-unchanged"
+  ],
+  "evidence": {
+    "state": "verified",
+    "proven": [
+      "responses",
+      "requests",
+      "nested",
+      "discriminator"
+    ],
+    "guards": [
+      "stock-unchanged"
+    ],
+    "on": {
+      "version": "v5.36.0",
+      "commit": "d157bfe091710f3a21d4c3be55985293d84b6e57",
+      "os": "darwin-arm64",
+      "osVersion": "27.3",
+      "node": "22.22.1",
+      "date": "2026-12-17"
+    },
+    "record": {
+      "status": "verified",
+      "state": "verified",
+      "ref": "v5.36.0",
+      "commit": "d157bfe091710f3a21d4c3be55985293d84b6e57",
+      "content": "9c74511677eeebeec2c0afa98515a4fa4318228ee53fe54c456ee17a948c344d",
+      "refKind": "tag",
+      "env": {
+        "os": "darwin",
+        "arch": "arm64",
+        "where": "host",
+        "osVersion": "27.3"
+      },
+      "checks": [
+        {
+          "name": "responses",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "requests",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "nested",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "discriminator",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "stock-unchanged",
+          "role": "guard",
+          "result": "pass"
+        }
+      ],
+      "date": "2026-12-17",
+      "exact": true
+    },
+    "appTests": "run by the author with this mod (`modjolt test`): the app's own tests pass with your mods"
+  },
+  "setup": {
+    "install": "npm ci --ignore-scripts",
+    "test": "NODE_ENV=test BABEL_ENV=commonjs BROWSERSLIST_ENV=node-development node_modules/.bin/jest --config ./config/jest/jest.unit.config.js --watchAll=false",
+    "hints": [
+      "package.json has a build script (npm run build-stylesheets && rimraf ./dist/swagger-ui.js ./d). If the app must be built before it runs: modjolt config build \"npm run build\""
+    ],
+    "run": "cd {copy} && npm start",
+    "build": "export NODE_ENV=production BABEL_ENV=production; mkdir -p \"$MODJOLT_BUILD/app\" && BROWSERSLIST_ENV=isomorphic-production node_modules/.bin/webpack --config webpack/bundle.js --output-path \"$MODJOLT_BUILD/app\" && BROWSERSLIST_ENV=browser-production node_modules/.bin/webpack --config webpack/stylesheets.js --output-path \"$MODJOLT_BUILD/app\" && node_modules/.bin/shx sed -i \"s/\\*zoom/zoom/g\" \"$MODJOLT_BUILD/app/swagger-ui.css\""
+  },
+  "hash": "9c74511677eeebeec2c0afa98515a4fa4318228ee53fe54c456ee17a948c344d",
+  "listing": {
+    "description": "I want Swagger UI to show an example for every oneOf and anyOf variant, in…, for swagger-api/swagger-ui v5.36.0. Community mod by ModJolt. Not reviewed by ModJolt. Runs on macOS. Linux not recorded.",
+    "topics": [
+      "vibe-modding",
+      "modjolt-mod",
+      "swagger-ui-mod",
+      "swagger-ui",
+      "typescript"
+    ]
+  }
+}

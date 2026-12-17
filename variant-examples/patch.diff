@@ -1,0 +1,473 @@
+diff --git a/src/core/components/response.jsx b/src/core/components/response.jsx
+index de42098dd537de6b1018bad4abc52746b9815049..bdeeab8505e14ec7aaa7e0f31eedc17e95fe044f 100644
+--- a/src/core/components/response.jsx
++++ b/src/core/components/response.jsx
+@@ -5,6 +5,7 @@ import cx from "classnames"
+ import { fromJS, Iterable, Map } from "immutable"
+ import { getExtensions, fromJSOrdered, stringify } from "core/utils"
+ import { getKnownSyntaxHighlighterLanguage } from "core/utils/jsonParse"
++import { getVariantExamples, getVariantSchema } from "core/utils/variant-examples"
+ 
+ 
+ const getExampleComponent = ( sampleResponse, HighlightCode ) => {
+@@ -85,10 +86,19 @@ export default class Response extends React.Component {
+     return Map.isMap(mediaType) ? mediaType : Map({})
+   }
+ 
++  getActiveVariantExamples = () => {
++    const { specSelectors } = this.props
++
++    return specSelectors.isOAS3()
++      ? getVariantExamples(this.getActiveMediaType(), { includeReadOnly: true })
++      : null
++  }
++
+   getTargetExamplesKey = () => {
+     const { activeExamplesKey } = this.props
+ 
+-    const examplesForMediaType = this.getActiveMediaType().get("examples", null)
++    const examplesForMediaType = this.getActiveVariantExamples()
++      ?? this.getActiveMediaType().get("examples", null)
+ 
+     const firstExamplesKey = Map.isMap(examplesForMediaType)
+       ? examplesForMediaType.keySeq().first()
+@@ -134,7 +144,8 @@ export default class Response extends React.Component {
+ 
+     const activeContentType = this.getActiveContentType()
+     const activeMediaType = this.getActiveMediaType()
+-    const examplesForMediaType = activeMediaType.get("examples", null)
++    const variantExamples = this.getActiveVariantExamples()
++    const examplesForMediaType = variantExamples ?? activeMediaType.get("examples", null)
+ 
+     // Goal: find a schema value for `schema`
+     if(isOAS3) {
+@@ -161,7 +172,9 @@ export default class Response extends React.Component {
+     if(isOAS3) {
+       const activeMediaTypeSchema = activeMediaType.get("schema")
+       sampleSchema = Map.isMap(activeMediaTypeSchema) ? activeMediaTypeSchema.toJS() : undefined
+-      if(Map.isMap(examplesForMediaType) && !examplesForMediaType.isEmpty()) {
++      if(variantExamples) {
++        sampleSchema = getVariantSchema(variantExamples, this.getTargetExamplesKey()).toJS()
++      } else if(Map.isMap(examplesForMediaType) && !examplesForMediaType.isEmpty()) {
+         const targetExamplesKey = this.getTargetExamplesKey()
+         const targetExample = examplesForMediaType
+           .get(targetExamplesKey, Map({}))
+diff --git a/src/core/plugins/oas3/components/request-body.jsx b/src/core/plugins/oas3/components/request-body.jsx
+index 8a52118c00fbfa7ea4f73756a682eaee4b81e9db..d2ded18d085257fcae656e526952fc51343a937a 100644
+--- a/src/core/plugins/oas3/components/request-body.jsx
++++ b/src/core/plugins/oas3/components/request-body.jsx
+@@ -4,10 +4,14 @@ import ImPropTypes from "react-immutable-proptypes"
+ import { Map, OrderedMap, List, fromJS } from "immutable"
+ import { getCommonExtensions, stringify, isEmptyValue } from "core/utils"
+ import { getKnownSyntaxHighlighterLanguage } from "core/utils/jsonParse"
++import { getVariantExamples, getVariantSchema } from "core/utils/variant-examples"
+ 
+ export const getDefaultRequestBodyValue = (requestBody, mediaType, activeExamplesKey, fn) => {
+   const mediaTypeValue = requestBody.getIn(["content", mediaType]) ?? OrderedMap()
+-  const schema = mediaTypeValue.get("schema", OrderedMap())
++  const variantExamples = getVariantExamples(mediaTypeValue, { includeWriteOnly: true })
++  const schema = variantExamples
++    ? getVariantSchema(variantExamples, activeExamplesKey)
++    : mediaTypeValue.get("schema", OrderedMap())
+ 
+   const hasExamplesKey = mediaTypeValue.get("examples") !== undefined
+   const exampleSchema = mediaTypeValue.get("example")
+@@ -85,7 +89,12 @@ const RequestBody = ({
+   const mediaTypeValue = requestBodyContent.get(contentType) ?? OrderedMap()
+   const schemaForMediaType = mediaTypeValue.get("schema", OrderedMap())
+   const rawExamplesOfMediaType = mediaTypeValue.get("examples", null)
+-  const sampleForMediaType = rawExamplesOfMediaType?.map((container, key) => {
++  const variantExamples = getVariantExamples(mediaTypeValue, { includeWriteOnly: true })
++  const sampleForVariants = variantExamples?.map((variantExample, key) => Map({
++    summary: variantExample.get("summary"),
++    value: getDefaultRequestBodyValue(requestBody, contentType, key, fn),
++  }))
++  const sampleForMediaType = sampleForVariants ?? rawExamplesOfMediaType?.map((container, key) => {
+     const val = container?.get("value", null)
+     if(val) {
+       container = container.set("value", getDefaultRequestBodyValue(
+diff --git a/src/core/utils/variant-examples.js b/src/core/utils/variant-examples.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..b934061df193891ff4dc8ffc8878060cf7e72a69
+--- /dev/null
++++ b/src/core/utils/variant-examples.js
+@@ -0,0 +1,219 @@
++/**
++ * @prettier
++ *
++ * A schema with `oneOf` or `anyOf` has several valid shapes, but only one sample
++ * can be generated from it at a time. The functions below list those shapes, so that
++ * each of them can be offered in the same "Examples" dropdown that author defined
++ * `examples` use.
++ */
++import { List, Map, OrderedMap } from "immutable"
++
++const MAX_DEPTH = 3
++const MAX_VARIANTS = 50
++
++const isNonEmptyCollection = (value) =>
++  (Map.isMap(value) || List.isList(value)) && !value.isEmpty()
++
++const hasAuthorValue = (schema) =>
++  schema.get("example") !== undefined ||
++  schema.get("default") !== undefined ||
++  isNonEmptyCollection(schema.get("examples"))
++
++const isNullSchema = (schema) =>
++  schema.get("type") === "null" ||
++  (schema.has("const") && schema.get("const") === null)
++
++const isObjectSchema = (schema) =>
++  schema.get("type") === "object" || Map.isMap(schema.get("properties"))
++
++const refName = (schema) => {
++  const ref = schema.get("$$ref")
++  if (typeof ref !== "string") return undefined
++
++  const name = ref.slice(ref.lastIndexOf("/") + 1)
++  try {
++    return decodeURIComponent(name).replace(/~1/g, "/").replace(/~0/g, "~")
++  } catch {
++    return name
++  }
++}
++
++const variantLabel = (schema, index) => {
++  const title = schema.get("title")
++  if (typeof title === "string" && title.trim() !== "") return title
++
++  const name = refName(schema)
++  if (name) return name
++
++  const type = schema.get("type")
++  return typeof type === "string" && type !== "object"
++    ? type
++    : `Option ${index + 1}`
++}
++
++/**
++ * A choice is a place in the schema where one of several variants applies:
++ * the schema itself, or one of its (nested) properties.
++ */
++const findChoices = (schema, config, path = [], depth = 0) => {
++  if (!Map.isMap(schema) || hasAuthorValue(schema)) return []
++
++  const keyword = ["oneOf", "anyOf"].find((key) =>
++    isNonEmptyCollection(schema.get(key))
++  )
++  if (keyword) {
++    const variants = schema
++      .get(keyword)
++      .filter((variant) => Map.isMap(variant) && !isNullSchema(variant))
++    const isChoice =
++      variants.size > 1 && (depth === 0 || variants.some(isObjectSchema))
++
++    if (isChoice) return [{ path, keyword, variants }]
++  }
++
++  const properties = schema.get("properties")
++  if (depth === MAX_DEPTH || !Map.isMap(properties)) return []
++
++  return properties
++    .entrySeq()
++    .filter(
++      ([, property]) =>
++        Map.isMap(property) &&
++        !property.get("deprecated") &&
++        !(property.get("readOnly") && !config.includeReadOnly) &&
++        !(property.get("writeOnly") && !config.includeWriteOnly)
++    )
++    .toArray()
++    .flatMap(([name, property]) =>
++      findChoices(property, config, [...path, "properties", name], depth + 1)
++    )
++}
++
++/**
++ * The value that tells the variants apart: the key of the discriminator mapping that
++ * points to the variant, or the name of its schema when there is no such key.
++ */
++const discriminatorValue = (discriminator, variant) => {
++  const name = refName(variant)
++  const ref = variant.get("$$ref")
++  const mapping = discriminator.get("mapping")
++
++  const mapped = Map.isMap(mapping)
++    ? mapping.findKey(
++        (target) =>
++          typeof target === "string" &&
++          (target === name ||
++            (typeof ref === "string" &&
++              target.includes("/") &&
++              ref.endsWith(target)))
++      )
++    : undefined
++
++  return mapped ?? name
++}
++
++const withDiscriminatorValue = (schema, name, value) => {
++  const path = ["properties", name]
++  const property = schema.getIn(path)
++
++  if (!Map.isMap(property) || hasAuthorValue(property)) return schema
++  if (property.has("const")) return schema
++
++  const allowed = property.get("enum")
++  if (List.isList(allowed) && !allowed.includes(value)) return schema
++
++  return schema.setIn([...path, "example"], value)
++}
++
++const selectVariant = (schema, { path, keyword }, variant) => {
++  let parent = path.length === 0 ? schema : schema.getIn(path)
++
++  const discriminator = parent.get("discriminator")
++  const propertyName = Map.isMap(discriminator)
++    ? discriminator.get("propertyName")
++    : undefined
++  const value = propertyName
++    ? discriminatorValue(discriminator, variant)
++    : undefined
++  if (value !== undefined) {
++    parent = withDiscriminatorValue(
++      parent.delete("discriminator"),
++      propertyName,
++      value
++    )
++    variant = withDiscriminatorValue(
++      variant.delete("discriminator"),
++      propertyName,
++      value
++    )
++  }
++
++  // the root element of an XML example is named after the chosen variant
++  if (path.length === 0 && !parent.getIn(["xml", "name"])) {
++    const name = variant.getIn(["xml", "name"]) ?? refName(variant)
++    if (name) {
++      const xml = variant.get("xml", Map()).merge(parent.get("xml", Map()))
++      parent = parent.set("xml", xml.set("name", name))
++    }
++  }
++
++  parent = parent.set(keyword, List([variant]))
++
++  return path.length === 0 ? parent : schema.setIn(path, parent)
++}
++
++const uniqueKey = (examples, label) => {
++  let key = label
++  for (let i = 2; examples.has(key); i++) key = `${label} (${i})`
++  return key
++}
++
++const createVariantExamples = (mediaType, config) => {
++  if (mediaType.get("example") !== undefined) return null
++  if (mediaType.get("examples") !== undefined) return null
++
++  const schema = mediaType.get("schema")
++  let examples = OrderedMap()
++
++  findChoices(schema, config).forEach((choice, choiceIndex) => {
++    const prefix = choice.path.filter((_, i) => i % 2 === 1).join(".")
++
++    choice.variants.forEach((variant, index) => {
++      // the first variant of every choice is already part of the first example
++      if (choiceIndex > 0 && index === 0) return
++      if (examples.size === MAX_VARIANTS) return
++
++      const label = variantLabel(variant, index)
++      const key = uniqueKey(examples, prefix ? `${prefix}: ${label}` : label)
++      examples = examples.set(
++        key,
++        Map({ summary: key, schema: selectVariant(schema, choice, variant) })
++      )
++    })
++  })
++
++  return examples.size > 1 ? examples : null
++}
++
++const cache = new WeakMap()
++
++/**
++ * Returns an ordered map of `{ summary, schema }`, where `schema` generates the sample
++ * of one variant. Returns `null` when there is nothing to choose from, or when the author
++ * of the definition already provided an example.
++ */
++export const getVariantExamples = (mediaType, config = {}) => {
++  if (!Map.isMap(mediaType)) return null
++
++  const cacheKey = `${!!config.includeReadOnly}-${!!config.includeWriteOnly}`
++  const cached = cache.get(mediaType) ?? {}
++  if (cached[cacheKey] === undefined) {
++    cached[cacheKey] = createVariantExamples(mediaType, config)
++    cache.set(mediaType, cached)
++  }
++  return cached[cacheKey]
++}
++
++export const getVariantSchema = (variantExamples, key) =>
++  variantExamples.getIn([key, "schema"]) ??
++  variantExamples.first().get("schema")
+diff --git a/test/unit/core/utils/variant-examples.js b/test/unit/core/utils/variant-examples.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..eb10922094c4c853495b07af0340d0d59e96767b
+--- /dev/null
++++ b/test/unit/core/utils/variant-examples.js
+@@ -0,0 +1,154 @@
++/**
++ * @prettier
++ */
++import { fromJSOrdered } from "core/utils"
++import {
++  getVariantExamples,
++  getVariantSchema,
++} from "core/utils/variant-examples"
++
++const ref = (name, schema) => ({
++  ...schema,
++  $$ref: `https://example.com/openapi.json#/components/schemas/${name}`,
++})
++const cat = ref("Cat", {
++  type: "object",
++  properties: { kind: { type: "string" } },
++})
++const dog = ref("Dog", {
++  type: "object",
++  properties: { kind: { type: "string" } },
++})
++
++const labels = (mediaType, config) =>
++  getVariantExamples(fromJSOrdered(mediaType), config)?.keySeq().toJS() ?? null
++const schemaOf = (schema, key) =>
++  getVariantSchema(getVariantExamples(fromJSOrdered({ schema })), key).toJS()
++
++describe("variant examples", () => {
++  it("should return null when there is nothing to choose from", () => {
++    expect(getVariantExamples(undefined)).toBe(null)
++    expect(labels({})).toBe(null)
++    expect(labels({ schema: true })).toBe(null)
++    expect(labels({ schema: cat })).toBe(null)
++    expect(labels({ schema: { oneOf: [] } })).toBe(null)
++    expect(labels({ schema: { oneOf: [cat] } })).toBe(null)
++    expect(labels({ schema: { anyOf: [cat, { type: "null" }] } })).toBe(null)
++    expect(labels({ schema: { anyOf: [cat, { const: null }] } })).toBe(null)
++  })
++
++  it("should return null when the author provided an example", () => {
++    const schema = { oneOf: [cat, dog] }
++
++    expect(labels({ schema, example: {} })).toBe(null)
++    expect(labels({ schema, example: null })).toBe(null)
++    expect(labels({ schema, examples: { a: { value: 1 } } })).toBe(null)
++    expect(labels({ schema: { ...schema, example: {} } })).toBe(null)
++    expect(labels({ schema: { ...schema, default: {} } })).toBe(null)
++    expect(labels({ schema: { ...schema, examples: [{}] } })).toBe(null)
++  })
++
++  it("should name variants after title, schema name, type or position", () => {
++    expect(
++      labels({
++        schema: {
++          oneOf: [
++            { ...cat, title: "A cat" },
++            dog,
++            { type: "string" },
++            { type: "object" },
++            ref("My~1Pet%20X", {}),
++          ],
++        },
++      })
++    ).toEqual(["A cat", "Dog", "string", "Option 4", "My/Pet X"])
++  })
++
++  it("should keep variants with the same name apart", () => {
++    expect(
++      labels({ schema: { oneOf: [cat, { ...dog, title: "Cat" }, cat] } })
++    ).toEqual(["Cat", "Cat (2)", "Cat (3)"])
++  })
++
++  it("should find variants in nested properties", () => {
++    const properties = {
++      id: { oneOf: [{ type: "string" }, { type: "integer" }] },
++      old: { deprecated: true, oneOf: [cat, dog] },
++      pet: { type: "object", properties: { who: { oneOf: [cat, dog] } } },
++      secret: { writeOnly: true, anyOf: [dog, cat] },
++    }
++
++    expect(labels({ schema: { properties } })).toEqual([
++      "pet.who: Cat",
++      "pet.who: Dog",
++    ])
++    expect(
++      labels({ schema: { properties } }, { includeWriteOnly: true })
++    ).toEqual(["pet.who: Cat", "pet.who: Dog", "secret: Cat"])
++  })
++
++  it("should limit the number of variants", () => {
++    const oneOf = Array.from({ length: 80 }, (_, i) => ref(`S${i}`, {}))
++
++    expect(labels({ schema: { oneOf } })).toHaveLength(50)
++  })
++
++  it("should fall back to the first variant for an unknown key", () => {
++    expect(schemaOf({ oneOf: [cat, dog] }, "nope").oneOf).toEqual([cat])
++    expect(schemaOf({ oneOf: [cat, dog] }, "Dog").oneOf).toEqual([dog])
++  })
++
++  describe("discriminator", () => {
++    const kindOf = (discriminator, oneOf = [cat, dog], key = "Dog") =>
++      schemaOf({ oneOf, discriminator }, key).oneOf[0].properties.kind
++
++    it("should use the key of the mapping", () => {
++      const propertyName = "kind"
++
++      expect(
++        kindOf({
++          propertyName,
++          mapping: { woof: "#/components/schemas/Dog" },
++        }).example
++      ).toBe("woof")
++      expect(kindOf({ propertyName, mapping: { woof: "Dog" } }).example).toBe(
++        "woof"
++      )
++      expect(
++        kindOf({
++          propertyName,
++          mapping: { hot: "#/components/schemas/HotDog" },
++        }).example
++      ).toBe("Dog")
++    })
++
++    it("should use the schema name without a mapping", () => {
++      expect(kindOf({ propertyName: "kind" }).example).toBe("Dog")
++    })
++
++    it("should not override what the author wrote", () => {
++      const withKind = (kind) => [cat, { ...dog, properties: { kind } }]
++      const discriminator = { propertyName: "kind" }
++
++      for (const kind of [
++        { type: "string", example: "x" },
++        { type: "string", default: "x" },
++        { const: "x" },
++        { type: "string", enum: ["x"] },
++      ]) {
++        expect(kindOf(discriminator, withKind(kind))).toEqual(kind)
++      }
++    })
++  })
++
++  it("should name the root element of XML after the variant", () => {
++    const named = { ...dog, xml: { name: "dog", prefix: "p" } }
++    const oneOf = [cat, named]
++
++    expect(schemaOf({ oneOf }, "Cat").xml).toEqual({ name: "Cat" })
++    expect(schemaOf({ oneOf }, "Dog").xml).toEqual({ name: "dog", prefix: "p" })
++    expect(schemaOf({ oneOf, xml: { name: "pet" } }, "Dog").xml).toEqual({
++      name: "pet",
++    })
++  })
++})
