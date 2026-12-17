@@ -15,6 +15,8 @@ When a schema in [Swagger UI](https://github.com/swagger-api/swagger-ui) **5.36.
 
 It answers [Multiple responses using oneOf attribute do not appear in UI](https://github.com/swagger-api/swagger-ui/issues/3803): 391 votes on 2026-12-17, open since 2017. It also answers [the same request for request bodies](https://github.com/swagger-api/swagger-ui/issues/10765).
 
+**Asked for in** [swagger-ui #3803](https://github.com/swagger-api/swagger-ui/issues/3803) ([our answer](https://github.com/swagger-api/swagger-ui/issues/3803#issuecomment-7801113221)), [swagger-ui #10765](https://github.com/swagger-api/swagger-ui/issues/10765).
+
 ## Install
 
 **1.** Once, in Claude Code:
