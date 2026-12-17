@@ -5,7 +5,7 @@
 
 **Official ModJolt mod.** Not endorsed by the Swagger UI project or SmartBear.
 
-**Runs on macOS.** Linux is not recorded.
+**Runs on macOS.** Not tried on Linux yet.
 
 ![The original Swagger UI shows one example for a payment. With the mod, an Examples menu switches the request between Card, BankTransfer and GiftCard, and the response between Receipt and ConfirmationNeeded](images/variant-examples.gif)
 
