@@ -5,7 +5,7 @@
 
 **Official ModJolt mod.** Not endorsed by the Swagger UI project or SmartBear.
 
-**Runs on macOS.** Its checks need a browser, so they do not run on a Mac: ModJolt adds the mod and marks it NOT CHECKED ON THIS MAC. Linux is not recorded.
+**Runs on macOS.** Linux is not recorded.
 
 ![The original Swagger UI shows one example for a payment. With the mod, an Examples menu switches the request between Card, BankTransfer and GiftCard, and the response between Receipt and ConfirmationNeeded](images/variant-examples.gif)
 
@@ -78,7 +78,7 @@ The result is `dist/swagger-ui-bundle.js`.
 
 | | Application runtime | Check record |
 |---|---|---|
-| macOS | Native. Installed, built and the feature tried on a Mac, 2026-12-17, with ModJolt 0.4.0-rc.6. | Its checks need a browser and do not run on a Mac when you add the mod. They passed on the maintainers' Mac when the mod was saved, 2026-12-17. Code: Swagger UI v5.36.0, mod tree `f6a4a74df5339bd6022c48ea7af6bd80802c4dfd`. Evidence: `variant-examples/images/variant-examples.gif` in that tree. Checks: `responses`, `requests`, `nested`, `discriminator` and `stock-unchanged`. |
+| macOS | Native. | 2026-12-17, on a Mac, with ModJolt 0.4.0-rc.6. Code: Swagger UI v5.36.0, mod tree `f6a4a74df5339bd6022c48ea7af6bd80802c4dfd`. Evidence: `variant-examples/images/variant-examples.gif` in that tree. Checks: `responses`, `requests`, `nested`, `discriminator` and `stock-unchanged`. |
 | Linux | The app can run on Linux. | Not recorded. |
 
 Checked with Node.js 22. The build makes swagger-ui-bundle.js and swagger-ui.css in about 15 seconds. The checks need no browser.
